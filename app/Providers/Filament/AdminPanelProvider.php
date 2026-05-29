@@ -90,6 +90,7 @@ class AdminPanelProvider extends PanelProvider
                 Authenticate::class,
             ])
             ->databaseNotifications()
+            ->databaseNotificationsPolling('30s')
             ->renderHook(
                 'panels::body.end',
                 fn() => view('livewire.comment-actions-script')
