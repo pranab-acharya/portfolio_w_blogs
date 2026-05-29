@@ -19,16 +19,29 @@ class Post extends Model
         'image',
         'status',
         'published_at',
-        'is_published'
+        'schedule_timezone',
+        'is_published',
+        'auto_approve_comments',
     ];
 
     protected function casts(): array
     {
         return [
-            'status' => BlogStatus::class,
-            'published_at' => 'datetime',
-            'is_published' => 'boolean',
+            'status'                  => BlogStatus::class,
+            'published_at'            => 'datetime',
+            'is_published'            => 'boolean',
+            'auto_approve_comments'   => 'boolean',
         ];
+    }
+
+    /**
+     * Get published_at converted to the post's chosen timezone for display.
+     */
+    public function getScheduledAtLocalAttribute(): ?string
+    {
+        if (!$this->published_at) return null;
+        $tz = $this->schedule_timezone ?? 'UTC';
+        return $this->published_at->timezone($tz)->format('M d, Y H:i T');
     }
 
     #[Scope]

@@ -4,7 +4,11 @@ namespace App\Livewire\Blog;
 
 use App\Enums\CommentStatus;
 use App\Models\Comment;
+use App\Models\Post;
+use App\Notifications\NewCommentNotification;
+use App\Services\CommentSettingsService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Notification;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 
@@ -25,7 +29,7 @@ class CommentForm extends Component
 
     public function mount(int $postId, ?int $parentId = null): void
     {
-        $this->postId = $postId;
+        $this->postId   = $postId;
         $this->parentId = $parentId;
         $this->showForm = is_null($parentId); // Show main form, hide reply forms initially
     }
@@ -43,25 +47,30 @@ class CommentForm extends Component
     {
         $this->validate();
 
+        $post       = Post::findOrFail($this->postId);
+        $autoApprove = app(CommentSettingsService::class)->shouldAutoApprove($post);
+
         $comment = Comment::create([
-            'post_id' => $this->postId,
-            'parent_id' => $this->parentId,
+            'post_id'    => $this->postId,
+            'parent_id'  => $this->parentId,
             'guest_name' => $this->guest_name,
-            'guest_email' => $this->guest_email,
-            'comment' => $this->comment,
-            'status' => CommentStatus::PENDING,
+            'guest_email'=> $this->guest_email,
+            'comment'    => $this->comment,
+            'status'     => $autoApprove ? CommentStatus::APPROVED : CommentStatus::PENDING,
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
         ]);
 
-        // Send notification to all panel users
-        $users = \App\Models\User::all();
-        \Illuminate\Support\Facades\Notification::send(
-            $users,
-            new \App\Notifications\NewCommentNotification($comment)
-        );
+        if ($autoApprove) {
+            // Comment is live immediately — no notification needed
+            session()->flash('comment_success', 'Your comment has been posted.');
+        } else {
+            // Notify all admin users so they can moderate
+            $users = \App\Models\User::all();
+            Notification::send($users, new NewCommentNotification($comment));
 
-        session()->flash('comment_success', 'Thank you! Your comment has been submitted and is awaiting approval.');
+            session()->flash('comment_success', 'Thank you! Your comment has been submitted and is awaiting approval.');
+        }
 
         $this->reset(['guest_name', 'guest_email', 'comment']);
         $this->resetValidation();

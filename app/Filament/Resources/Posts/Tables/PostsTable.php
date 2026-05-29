@@ -3,11 +3,13 @@
 namespace App\Filament\Resources\Posts\Tables;
 
 use App\Enums\BlogStatus;
+use App\Models\Post;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class PostsTable
@@ -17,35 +19,47 @@ class PostsTable
         return $table
             ->columns([
                 TextColumn::make('title')
-                    ->limit(20)
+                    ->limit(30)
                     ->tooltip(function (TextColumn $column): ?string {
                         $state = $column->getState();
+                        return strlen($state) <= $column->getCharacterLimit() ? null : $state;
+                    })
+                    ->searchable(),
 
-                        if (strlen($state) <= $column->getCharacterLimit()) {
-                            return null;
-                        }
-
-                        // Only render the tooltip if the column contents exceeds the length limit.
-                        return $state;
-                    }),
-                TextColumn::make('slug')
-                    ->limit(20)
-                    ->tooltip(function (TextColumn $column): ?string {
-                        $state = $column->getState();
-
-                        if (strlen($state) <= $column->getCharacterLimit()) {
-                            return null;
-                        }
-
-                        // Only render the tooltip if the column contents exceeds the length limit.
-                        return $state;
-                    }),
-                TextColumn::make('published_at'),
                 TextColumn::make('status')
                     ->badge()
+                    ->sortable(),
+
+                TextColumn::make('published_at')
+                    ->label('Scheduled / Published')
+                    ->formatStateUsing(function ($state, Post $record) {
+                        if (!$state) return '—';
+
+                        if ($record->status === BlogStatus::SCHEDULED) {
+                            // Show in local timezone
+                            $tz    = $record->schedule_timezone ?? 'UTC';
+                            $local = $state->timezone($tz)->format('M d, Y H:i');
+                            return "{$local} ({$tz})";
+                        }
+
+                        return $state->format('M d, Y');
+                    })
+                    ->sortable()
+                    ->toggleable(),
+
+                TextColumn::make('schedule_timezone')
+                    ->label('Timezone')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->placeholder('—'),
+
+                TextColumn::make('slug')
+                    ->limit(20)
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->defaultSort('created_at', 'desc')
             ->filters([
-                //
+                SelectFilter::make('status')
+                    ->options(BlogStatus::class),
             ])
             ->recordActions([
                 ViewAction::make(),

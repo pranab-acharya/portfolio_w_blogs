@@ -4,17 +4,23 @@ namespace App\Filament\Resources\Posts\RelationManagers;
 
 use App\Enums\CommentStatus;
 use App\Models\Comment;
+use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
+use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 class CommentsRelationManager extends RelationManager
 {
@@ -65,7 +71,6 @@ class CommentsRelationManager extends RelationManager
                     ->searchable()
                     ->sortable()
                     ->formatStateUsing(function ($state, Comment $record) {
-                        $indent = '';
                         $level = 0;
                         $parent = $record->parent;
 
@@ -74,9 +79,7 @@ class CommentsRelationManager extends RelationManager
                             $parent = $parent->parent;
                         }
 
-                        if ($level > 0) {
-                            $indent = str_repeat('└─ ', $level);
-                        }
+                        $indent = $level > 0 ? str_repeat('└─ ', $level) : '';
 
                         return $indent . $state;
                     })
@@ -127,8 +130,61 @@ class CommentsRelationManager extends RelationManager
                 CreateAction::make(),
             ])
             ->recordActions([
+                // ── Approve ───────────────────────────────────────────────
+                Action::make('approve')
+                    ->label('Approve')
+                    ->icon(Heroicon::CheckCircle)
+                    ->color(Color::Green)
+                    ->requiresConfirmation()
+                    ->modalHeading('Approve Comment')
+                    ->modalDescription('Are you sure you want to approve this comment? It will be visible on the public blog.')
+                    ->modalSubmitActionLabel('Yes, approve it')
+                    ->hidden(fn(Comment $record) => $record->status === CommentStatus::APPROVED)
+                    ->action(fn(Comment $record) => $record->update(['status' => CommentStatus::APPROVED]))
+                    ->successNotificationTitle('Comment approved'),
+
+                // ── Reject ────────────────────────────────────────────────
+                Action::make('reject')
+                    ->label('Reject')
+                    ->icon(Heroicon::XCircle)
+                    ->color(Color::Red)
+                    ->requiresConfirmation()
+                    ->modalHeading('Reject Comment')
+                    ->modalDescription('Are you sure you want to reject this comment? It will be hidden from the public blog.')
+                    ->modalSubmitActionLabel('Yes, reject it')
+                    ->hidden(fn(Comment $record) => $record->status === CommentStatus::REJECTED)
+                    ->action(fn(Comment $record) => $record->update(['status' => CommentStatus::REJECTED]))
+                    ->successNotificationTitle('Comment rejected'),
+
                 EditAction::make(),
                 DeleteAction::make(),
+            ])
+            ->bulkActions([
+                // ── Bulk Approve ──────────────────────────────────────────
+                BulkAction::make('bulk_approve')
+                    ->label('Approve selected')
+                    ->icon(Heroicon::CheckCircle)
+                    ->color(Color::Green)
+                    ->requiresConfirmation()
+                    ->modalHeading('Approve Selected Comments')
+                    ->modalDescription('Are you sure you want to approve all selected comments?')
+                    ->modalSubmitActionLabel('Yes, approve all')
+                    ->action(fn(Collection $records) => $records->each->update(['status' => CommentStatus::APPROVED]))
+                    ->deselectRecordsAfterCompletion(),
+
+                // ── Bulk Reject ───────────────────────────────────────────
+                BulkAction::make('bulk_reject')
+                    ->label('Reject selected')
+                    ->icon(Heroicon::XCircle)
+                    ->color(Color::Red)
+                    ->requiresConfirmation()
+                    ->modalHeading('Reject Selected Comments')
+                    ->modalDescription('Are you sure you want to reject all selected comments?')
+                    ->modalSubmitActionLabel('Yes, reject all')
+                    ->action(fn(Collection $records) => $records->each->update(['status' => CommentStatus::REJECTED]))
+                    ->deselectRecordsAfterCompletion(),
+
+                DeleteBulkAction::make(),
             ]);
     }
 }
