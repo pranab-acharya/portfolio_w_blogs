@@ -23,13 +23,18 @@ class AboutResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::InformationCircle;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Settings';
+    protected static string|UnitEnum|null $navigationGroup = 'Settings';
 
     protected static ?string $recordTitleAttribute = 'name';
 
     protected static ?string $navigationLabel = 'About';
 
     protected static ?string $modelLabel = 'About';
+
+    public static function canCreate(): bool
+    {
+        return About::count() === 0;
+    }
 
     public static function form(Schema $schema): Schema
     {
